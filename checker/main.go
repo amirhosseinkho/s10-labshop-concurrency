@@ -145,13 +145,15 @@ func checkOversell(ctx context.Context) error {
 // ------------------------------------------------------------------ CON-2
 
 func checkGiftCard(ctx context.Context) error {
-	for round := 1; round <= 3; round++ {
+	// The card holds exactly one purchase, so the first request on shop-1 and
+	// the first on shop-2 (each behind its own mutex) collide at once.
+	for round := 1; round <= 5; round++ {
 		code := fmt.Sprintf("CHK-%s-%d", run, round)
-		if _, err := db.Exec(ctx, `INSERT INTO gift_cards (code, initial_amount) VALUES ($1, 100000)`, code); err != nil {
+		if _, err := db.Exec(ctx, `INSERT INTO gift_cards (code, initial_amount) VALUES ($1, 50000)`, code); err != nil {
 			return err
 		}
 		res := burst(20, func(i int) reply {
-			return call(i, "POST", "/api/giftcards/"+code+"/redeem", map[string]any{"amount": 10000})
+			return call(i, "POST", "/api/giftcards/"+code+"/redeem", map[string]any{"amount": 50000})
 		})
 		var spent int64
 		db.QueryRow(ctx, `SELECT coalesce(sum(amount), 0) FROM gift_card_redemptions WHERE code = $1`, code).Scan(&spent)
@@ -161,11 +163,11 @@ func checkGiftCard(ctx context.Context) error {
 		if bad := res.other(200, "", 422, "INSUFFICIENT_BALANCE"); bad != "" {
 			return fmt.Errorf("every answer should be 200 or 422 INSUFFICIENT_BALANCE, but %s", bad)
 		}
-		if ok := res.count(200, ""); ok != 10 || spent != 100000 {
-			return fmt.Errorf("round %d: a card of 100,000 got 20 redemptions of 10,000 at the same moment, "+
+		if ok := res.count(200, ""); ok != 1 || spent != 50000 {
+			return fmt.Errorf("round %d: a card of 50,000 got 20 purchases of 50,000 at the same moment, "+
 				"10 on shop-1 and 10 on shop-2: %d were accepted and %s rials were spent (balance %s). "+
-				"Want 10 accepted and balance 0. Each instance had its own mutex.",
-				round, ok, money(spent), money(100000-spent))
+				"Want 1 accepted and balance 0. Each instance had its own mutex.",
+				round, ok, money(spent), money(50000-spent))
 		}
 	}
 	return nil
