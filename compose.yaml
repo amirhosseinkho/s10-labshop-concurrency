@@ -1,0 +1,59 @@
+# LabShop, twice: shop-1 and shop-2 run the same code on the same database,
+# like two replicas behind a load balancer.
+name: labshop-concurrency
+
+x-shop: &shop
+  build: .
+  image: labshop-concurrency:dev
+  command: ["/app/shop"]
+  depends_on:
+    db:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "/app/shop", "-healthcheck"]
+    interval: 2s
+    retries: 30
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: labshop
+      POSTGRES_PASSWORD: labshop
+      POSTGRES_DB: shop
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "labshop", "-d", "shop"]
+      interval: 2s
+      retries: 30
+
+  shop-1:
+    <<: *shop
+    environment:
+      INSTANCE: shop-1
+      PORT: "8081"
+      DB_URL: postgres://labshop:labshop@db:5432/shop?pool_max_conns=30
+    ports:
+      - "9181:8081"
+
+  shop-2:
+    <<: *shop
+    environment:
+      INSTANCE: shop-2
+      PORT: "8081"
+      DB_URL: postgres://labshop:labshop@db:5432/shop?pool_max_conns=30
+    ports:
+      - "9182:8081"
+
+  checker:                     # started by race.sh. Do not change it.
+    image: labshop-concurrency:dev
+    entrypoint: ["/app/checker"]
+    profiles: ["check"]
+    environment:
+      DB_URL: postgres://labshop:labshop@db:5432/shop
+      SHOP1_URL: http://shop-1:8081
+      SHOP2_URL: http://shop-2:8081
+    depends_on:
+      shop-1:
+        condition: service_healthy
+      shop-2:
+        condition: service_healthy

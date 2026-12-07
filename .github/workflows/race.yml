@@ -1,0 +1,32 @@
+# Runs race.sh on a fresh GitHub machine: the same checks as on your laptop.
+# Students without Docker can work from here: push, then read the job log.
+name: race
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Concurrency checks
+        run: bash race.sh --clean
+
+      - name: Shop logs
+        if: always()
+        run: |
+          docker compose logs --no-color --timestamps shop-1 shop-2 > shop.log
+          tail -n 40 shop.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shop-logs
+          path: shop.log
