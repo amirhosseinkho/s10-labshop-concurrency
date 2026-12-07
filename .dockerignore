@@ -1,0 +1,5 @@
+.git
+.github
+*.md
+race.sh
+race-results
