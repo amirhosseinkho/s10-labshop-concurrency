@@ -1,0 +1,25 @@
+# Used by race.sh when language.txt says python: shop-1 and shop-2 run
+# shop-py/ instead of shop/. The database and the checker stay the same.
+x-shop-py: &shop-py
+  build: ./shop-py
+  image: labshop-concurrency-py:dev
+  command: ["python", "main.py"]
+  healthcheck:
+    test: ["CMD", "python", "main.py", "-healthcheck"]
+    interval: 2s
+    retries: 30
+
+services:
+  shop-1:
+    <<: *shop-py
+    environment:
+      INSTANCE: shop-1
+      PORT: "8081"
+      DB_URL: postgresql://labshop:labshop@db:5432/shop
+
+  shop-2:
+    <<: *shop-py
+    environment:
+      INSTANCE: shop-2
+      PORT: "8081"
+      DB_URL: postgresql://labshop:labshop@db:5432/shop
